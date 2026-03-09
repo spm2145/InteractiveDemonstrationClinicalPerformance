@@ -1,0 +1,945 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>AUROC, Thresholds, Discrimination, and Performance</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+<style>
+  :root{
+    --bg: #ffffff;
+    --panel-bg: #f7f7f7;
+    --panel-border: #e3e3e3;
+    --text: #111;
+    --muted: #4a4a4a;
+
+    --neg-line: #1565c0;
+    --pos-line: #c62828;
+    --roc: #6a1b9a;
+    --pr: #00897b;
+    --threshold: #000000;
+
+    --tp: #2e7d32;
+    --fp: #ef6c00;
+    --fn: #c62828;
+    --tn: #1565c0;
+
+    --shade-tp: rgba(46,125,50,0.24);
+    --shade-fp: rgba(239,108,0,0.28);
+    --shade-fn: rgba(198,40,40,0.22);
+    --shade-tn: rgba(21,101,192,0.20);
+  }
+
+  html, body{
+    height: 100%;
+  }
+
+  body{
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: Arial, sans-serif;
+    line-height: 1.35;
+  }
+
+  .page{
+    box-sizing: border-box;
+    width: min(1800px, 97vw);
+    margin: 0 auto;
+    padding: 2vh 2vw 4vh 2vw;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    gap: 1.6vh;
+  }
+
+  h1{
+    margin: 0;
+    font-size: clamp(22px, 2.2vw, 34px);
+  }
+
+  h2{
+    margin: 0 0 0.5vh 0;
+    font-size: clamp(16px, 1.35vw, 22px);
+  }
+
+  h3{
+    margin: 0 0 8px 0;
+    font-size: clamp(14px, 1.15vw, 18px);
+  }
+
+  p{
+    margin: 0.4vh 0 0 0;
+    color: var(--muted);
+    font-size: clamp(13px, 0.98vw, 16px);
+  }
+
+  .sectionIntro{
+    display: flex;
+    flex-direction: column;
+    gap: 0.4vh;
+  }
+
+  .controls{
+    padding: 12px 14px;
+    background: var(--panel-bg);
+    border-radius: 10px;
+    border: 1px solid var(--panel-border);
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 10px 18px;
+    align-items: end;
+  }
+
+  .control{
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .control label{
+    font-weight: 700;
+    font-size: clamp(13px, 1vw, 16px);
+  }
+
+  .control .val{
+    font-weight: 400;
+    color: var(--muted);
+  }
+
+  input[type="range"]{
+    width: 100%;
+  }
+
+  .chartsRow{
+    display: grid;
+    grid-template-columns: 1.55fr 1fr 1fr;
+    gap: 14px;
+    align-items: stretch;
+  }
+
+  .panel{
+    background: #fff;
+    border: 1px solid #eee;
+    border-radius: 10px;
+    padding: 12px 12px 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-height: 0;
+  }
+
+  .panel .note{
+    color: var(--muted);
+    font-size: clamp(12px, 0.9vw, 14px);
+    margin-top: 2px;
+  }
+
+  .chartBox{
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    height: 39vh;
+    max-height: 48vh;
+  }
+
+  canvas{
+    width: 100% !important;
+    height: 100% !important;
+  }
+
+  .metricsRow{
+    display: grid;
+    grid-template-columns: 0.85fr 1.1fr 1.1fr;
+    gap: 14px;
+    align-items: start;
+  }
+
+  .metricsGroup{
+    background: var(--panel-bg);
+    border: 1px solid var(--panel-border);
+    border-radius: 10px;
+    padding: 12px 14px;
+  }
+
+  .metricsGrid{
+    display: grid;
+    grid-template-columns: repeat(2, minmax(170px, 1fr));
+    gap: 10px 14px;
+  }
+
+  .metricsGrid.single{
+    grid-template-columns: 1fr;
+  }
+
+  .metricCard{
+    background: #fff;
+    border: 1px solid #ececec;
+    border-radius: 10px;
+    padding: 10px 12px;
+  }
+
+  .metricName{
+    font-weight: 700;
+    font-size: clamp(13px, 1vw, 16px);
+    margin-bottom: 2px;
+  }
+
+  .metricValue{
+    font-weight: 800;
+    font-size: clamp(18px, 1.55vw, 28px);
+    margin-bottom: 4px;
+  }
+
+  .metricDesc{
+    color: var(--muted);
+    font-size: clamp(12px, 0.88vw, 14px);
+    line-height: 1.25;
+  }
+
+  .bottomRow{
+    display: grid;
+    grid-template-columns: 360px 1fr;
+    gap: 14px;
+    align-items: start;
+  }
+
+  .matrixWrap{
+    background: #fff;
+    border: 1px solid #eee;
+    border-radius: 10px;
+    padding: 12px;
+  }
+
+  .matrixTitle{
+    font-weight: 700;
+    margin-bottom: 8px;
+    font-size: clamp(13px, 1vw, 16px);
+  }
+
+  .matrix{
+    display: grid;
+    grid-template-columns: 170px 170px;
+    grid-gap: 10px;
+  }
+
+  .cell{
+    padding: 12px 10px;
+    border-radius: 10px;
+    color: white;
+    text-align: center;
+    font-weight: 800;
+    transition: transform 120ms ease-in-out, filter 120ms ease-in-out;
+    user-select: none;
+    white-space: pre-line;
+    font-size: clamp(13px, 1vw, 16px);
+  }
+
+  .pulse{
+    transform: scale(1.04);
+    filter: brightness(1.08);
+  }
+
+  .tp{ background: var(--tp); }
+  .fp{ background: var(--fp); }
+  .fn{ background: var(--fn); }
+  .tn{ background: var(--tn); }
+
+  .explainWrap{
+    background: #fff;
+    border: 1px solid #eee;
+    border-radius: 10px;
+    padding: 12px 14px;
+    color: var(--muted);
+    font-size: clamp(13px, 1vw, 16px);
+  }
+
+  .explainWrap b{
+    color: var(--text);
+  }
+
+  .footerNote{
+    color: var(--muted);
+    font-size: clamp(12px, 0.88vw, 14px);
+  }
+
+  @media (max-width: 1300px){
+    .chartsRow{
+      grid-template-columns: 1fr;
+    }
+
+    .chartBox{
+      height: 34vh;
+    }
+  }
+
+  @media (max-width: 1150px){
+    .metricsRow{
+      grid-template-columns: 1fr;
+    }
+  }
+
+  @media (max-width: 980px){
+    .controls{
+      grid-template-columns: 1fr;
+    }
+
+    .bottomRow{
+      grid-template-columns: 1fr;
+    }
+
+    .matrix{
+      grid-template-columns: 1fr 1fr;
+      max-width: 380px;
+    }
+  }
+</style>
+</head>
+
+<body>
+<div class="page">
+
+  <div class="sectionIntro">
+    <h1>AUROC, Thresholds, Discrimination, and Performance</h1>
+    <p>
+      This interactive visualization shows:
+      <b>(1)</b> AUROC as <b>discrimination</b>, meaning how well the model separates the positive and negative score distributions,
+      <b>(2)</b> threshold selection as a way to trade off sensitivity and specificity without changing discrimination,
+      and <b>(3)</b> how prevalence changes downstream operational performance such as PPV, NPV, review burden, and manual-review NNS.
+    </p>
+  </div>
+
+  <div class="controls">
+    <div class="control">
+      <label for="synthSep">Discrimination (distribution separation): <span class="val" id="synthSepVal"></span></label>
+      <input id="synthSep" type="range" min="0.1" max="4.0" step="0.1" value="1.5">
+    </div>
+
+    <div class="control">
+      <label for="synthThreshold">Classification threshold: <span class="val" id="synthThresholdVal"></span></label>
+      <input id="synthThreshold" type="range" min="0.00" max="1.00" step="0.01" value="0.50">
+    </div>
+
+    <div class="control">
+      <label for="synthPrev">Disease prevalence: <span class="val" id="synthPrevVal"></span></label>
+      <input id="synthPrev" type="range" min="0.01" max="0.99" step="0.01" value="0.30">
+    </div>
+  </div>
+
+  <div class="chartsRow">
+    <div class="panel">
+      <h2>Score distributions</h2>
+      <div class="note">
+        Positive and negative densities are normalized separately to area 1, so the curves show shape rather than prevalence.
+        Shaded regions map directly to the confusion matrix: true positives = green, false positives = orange, false negatives = red, true negatives = blue.
+      </div>
+      <div class="chartBox">
+        <canvas id="synthDistChart"></canvas>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>ROC curve</h2>
+      <div class="note">
+        AUROC reflects discrimination and is <b>independent of prevalence</b>. The black dot is the current threshold.
+      </div>
+      <div class="chartBox">
+        <canvas id="synthRocChart"></canvas>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Precision-recall curve</h2>
+      <div class="note">
+        Precision-recall behavior is <b>prevalence-dependent</b>. The black dot is the current threshold.
+      </div>
+      <div class="chartBox">
+        <canvas id="synthPrChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="metricsRow">
+    <div class="metricsGroup">
+      <h3>Discrimination</h3>
+      <div class="metricsGrid single">
+        <div class="metricCard">
+          <div class="metricName">AUROC</div>
+          <div class="metricValue" id="synthAuc"></div>
+          <div class="metricDesc">Overall ability to separate positives from negatives across all thresholds.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="metricsGroup">
+      <h3>Independent of disease prevalence</h3>
+      <div class="metricsGrid">
+        <div class="metricCard">
+          <div class="metricName">Sensitivity</div>
+          <div class="metricValue" id="synthSens"></div>
+          <div class="metricDesc">% of true positives you catch. Higher means fewer missed positive patients.</div>
+        </div>
+        <div class="metricCard">
+          <div class="metricName">Specificity</div>
+          <div class="metricValue" id="synthSpec"></div>
+          <div class="metricDesc">% of true negatives you leave alone. Higher means fewer unnecessary escalations.</div>
+        </div>
+        <div class="metricCard">
+          <div class="metricName">FPR</div>
+          <div class="metricValue" id="synthFpr"></div>
+          <div class="metricDesc">% of negatives that still get sent for review. This drives unnecessary work.</div>
+        </div>
+        <div class="metricCard">
+          <div class="metricName">FNR</div>
+          <div class="metricValue" id="synthFnr"></div>
+          <div class="metricDesc">% of positives you miss. This is the operational cost of being too conservative.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="metricsGroup">
+      <h3>Dependent on disease prevalence</h3>
+      <div class="metricsGrid">
+        <div class="metricCard">
+          <div class="metricName">PPV</div>
+          <div class="metricValue" id="synthPpv"></div>
+          <div class="metricDesc">Fraction of screened cases that are actually positive. This reflects how “worth it” each manual review feels.</div>
+        </div>
+        <div class="metricCard">
+          <div class="metricName">NPV</div>
+          <div class="metricValue" id="synthNpv"></div>
+          <div class="metricDesc">Fraction of cases left alone that are truly negative. Higher means more confidence in not reviewing.</div>
+        </div>
+        <div class="metricCard">
+          <div class="metricName">NNS</div>
+          <div class="metricValue" id="synthNns"></div>
+          <div class="metricDesc">Manual reviews needed to find one true positive. By definition, <b>NNS = 1 / PPV</b>.</div>
+        </div>
+        <div class="metricCard">
+          <div class="metricName">Review Rate</div>
+          <div class="metricValue" id="synthReviewRate"></div>
+          <div class="metricDesc">Share of the full population that gets pushed to manual review. This is the necessary operational throughput.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="bottomRow">
+    <div class="matrixWrap">
+      <div class="matrixTitle">Confusion matrix (scaled to N=1000)</div>
+      <div class="matrix">
+        <div id="synthTp" class="cell tp"></div>
+        <div id="synthFp" class="cell fp"></div>
+        <div id="synthFn" class="cell fn"></div>
+        <div id="synthTn" class="cell tn"></div>
+      </div>
+      <div class="footerNote" style="margin-top:10px;">
+        Manual-review NNS is <b>(TP + FP) / TP</b>, which is the same as <b>1 / PPV</b>.
+      </div>
+    </div>
+
+    <div class="explainWrap">
+      <b>How to read this</b><br><br>
+      <b>Changing discrimination</b> changes the underlying separability of the score distributions, so it changes AUROC, ROC shape, and precision-recall shape.<br><br>
+      <b>Changing threshold</b> does not improve discrimination. It only changes where you operate on the existing ROC and precision-recall curves, which shifts sensitivity, specificity, review burden, and NNS.<br><br>
+      <b>Changing prevalence</b> does not change AUROC, sensitivity, specificity, FPR, or FNR. But it strongly changes PPV, NPV, review rate, NNS, and the lived workload of the responder who must review flagged cases.
+    </div>
+  </div>
+
+</div>
+
+<script>
+  function logGamma(z){
+    const p = [
+      676.5203681218851,
+      -1259.1392167224028,
+      771.32342877765313,
+      -176.61502916214059,
+      12.507343278686905,
+      -0.13857109526572012,
+      9.9843695780195716e-6,
+      1.5056327351493116e-7
+    ];
+
+    if (z < 0.5){
+      return Math.log(Math.PI) - Math.log(Math.sin(Math.PI * z)) - logGamma(1 - z);
+    }
+
+    z -= 1;
+    let x = 0.99999999999980993;
+
+    for (let i = 0; i < p.length; i++){
+      x += p[i] / (z + i + 1);
+    }
+
+    const t = z + p.length - 0.5;
+    return 0.5 * Math.log(2 * Math.PI) + (z + 0.5) * Math.log(t) - t + Math.log(x);
+  }
+
+  function logBeta(a, b){
+    return logGamma(a) + logGamma(b) - logGamma(a + b);
+  }
+
+  function betaPdf(x, a, b){
+    if (x <= 0 || x >= 1) return 0;
+    return Math.exp((a - 1) * Math.log(x) + (b - 1) * Math.log(1 - x) - logBeta(a, b));
+  }
+
+  function safeDiv(num, den){
+    if (den === 0) return NaN;
+    return num / den;
+  }
+
+  function clamp(x, lo, hi){
+    return Math.max(lo, Math.min(hi, x));
+  }
+
+  function trapezoidAUC(points){
+    let area = 0;
+    for (let i = 1; i < points.length; i++){
+      const x0 = points[i - 1].x;
+      const y0 = points[i - 1].y;
+      const x1 = points[i].x;
+      const y1 = points[i].y;
+      area += (x1 - x0) * (y0 + y1) / 2;
+    }
+    return area;
+  }
+
+  function fmt2(x){
+    if (!isFinite(x) || isNaN(x)) return "—";
+    return x.toFixed(2);
+  }
+
+  function fmtPct(x){
+    if (!isFinite(x) || isNaN(x)) return "—";
+    return (x * 100).toFixed(1) + "%";
+  }
+
+  function fmtNNS(x){
+    if (!isFinite(x) || isNaN(x)) return "—";
+    if (x > 1e6) return ">1e6";
+    if (x >= 1000) return x.toFixed(0);
+    if (x >= 100) return x.toFixed(1);
+    if (x >= 10) return x.toFixed(2);
+    return x.toFixed(3);
+  }
+
+  function setText(id, value){
+    document.getElementById(id).innerText = value;
+  }
+
+  function pulseCell(el){
+    el.classList.add("pulse");
+    setTimeout(() => el.classList.remove("pulse"), 140);
+  }
+
+  function createLineChart(canvasId, xMin, xMax, xTitle, yTitle, xType){
+    return new Chart(document.getElementById(canvasId).getContext("2d"), {
+      type: "line",
+      data: { datasets: [] },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        parsing: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: { enabled: false }
+        },
+        scales: {
+          x: {
+            type: xType,
+            min: xMin,
+            max: xMax,
+            title: { display: true, text: xTitle }
+          },
+          y: {
+            beginAtZero: true,
+            title: { display: true, text: yTitle }
+          }
+        },
+        elements: {
+          line: { tension: 0.0 },
+          point: { radius: 0 }
+        }
+      }
+    });
+  }
+
+  function createScatterChart(canvasId, xTitle, yTitle){
+    return new Chart(document.getElementById(canvasId).getContext("2d"), {
+      type: "scatter",
+      data: { datasets: [] },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        parsing: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: { enabled: false }
+        },
+        scales: {
+          x: {
+            type: "linear",
+            min: 0,
+            max: 1,
+            title: { display: true, text: xTitle }
+          },
+          y: {
+            type: "linear",
+            min: 0,
+            max: 1,
+            title: { display: true, text: yTitle }
+          }
+        }
+      }
+    });
+  }
+
+  function interpCurveOnGrid(grid, curve, x){
+    const xc = clamp(x, grid[0], grid[grid.length - 1]);
+
+    if (xc <= grid[0]) return curve[0];
+    if (xc >= grid[grid.length - 1]) return curve[curve.length - 1];
+
+    let lo = 0;
+    let hi = grid.length - 1;
+
+    while (hi - lo > 1){
+      const mid = Math.floor((lo + hi) / 2);
+      if (grid[mid] <= xc) lo = mid;
+      else hi = mid;
+    }
+
+    const x0 = grid[lo];
+    const x1 = grid[hi];
+    const y0 = curve[lo];
+    const y1 = curve[hi];
+
+    const frac = (xc - x0) / (x1 - x0);
+    return y0 * (1 - frac) + y1 * frac;
+  }
+
+  function buildThresholdShading(grid, negCurve, posCurve, threshold){
+    const negLine = [];
+    const posLine = [];
+    const tpShade = [];
+    const fpShade = [];
+    const fnShade = [];
+    const tnShade = [];
+
+    let yMax = 0;
+    let insertedBoundary = false;
+    const thresholdVisible = clamp(threshold, grid[0], grid[grid.length - 1]);
+
+    for (let i = 0; i < grid.length; i++){
+      const x = grid[i];
+      const yNeg = negCurve[i];
+      const yPos = posCurve[i];
+
+      if (!insertedBoundary && x > thresholdVisible){
+        const yNegThr = interpCurveOnGrid(grid, negCurve, thresholdVisible);
+        const yPosThr = interpCurveOnGrid(grid, posCurve, thresholdVisible);
+
+        negLine.push({ x: thresholdVisible, y: yNegThr });
+        posLine.push({ x: thresholdVisible, y: yPosThr });
+
+        tnShade.push({ x: thresholdVisible, y: yNegThr });
+        tnShade.push({ x: thresholdVisible, y: 0 });
+
+        fpShade.push({ x: thresholdVisible, y: 0 });
+        fpShade.push({ x: thresholdVisible, y: yNegThr });
+
+        fnShade.push({ x: thresholdVisible, y: yPosThr });
+        fnShade.push({ x: thresholdVisible, y: 0 });
+
+        tpShade.push({ x: thresholdVisible, y: 0 });
+        tpShade.push({ x: thresholdVisible, y: yPosThr });
+
+        yMax = Math.max(yMax, yNegThr, yPosThr);
+        insertedBoundary = true;
+      }
+
+      negLine.push({ x: x, y: yNeg });
+      posLine.push({ x: x, y: yPos });
+
+      tnShade.push({ x: x, y: x < thresholdVisible ? yNeg : 0 });
+      fpShade.push({ x: x, y: x >= thresholdVisible ? yNeg : 0 });
+
+      fnShade.push({ x: x, y: x < thresholdVisible ? yPos : 0 });
+      tpShade.push({ x: x, y: x >= thresholdVisible ? yPos : 0 });
+
+      yMax = Math.max(yMax, yNeg, yPos);
+    }
+
+    const thrLine = [
+      { x: thresholdVisible, y: 0 },
+      { x: thresholdVisible, y: Math.max(0.0001, yMax * 1.15) }
+    ];
+
+    return {
+      negLine,
+      posLine,
+      tpShade,
+      fpShade,
+      fnShade,
+      tnShade,
+      thrLine,
+      yMax
+    };
+  }
+
+  const synthGrid = [];
+  for (let i = 0; i < 1001; i++){
+    synthGrid.push(i / 1000);
+  }
+  const synthDX = 1 / 1000;
+
+  const synthDistChart = createLineChart("synthDistChart", 0, 1, "Model score", "Class-normalized density", "linear");
+  const synthRocChart = createScatterChart("synthRocChart", "False Positive Rate", "True Positive Rate");
+  const synthPrChart = createScatterChart("synthPrChart", "Recall", "Precision");
+
+  function updateSynthetic(){
+    const sep = parseFloat(document.getElementById("synthSep").value);
+    const thr = parseFloat(document.getElementById("synthThreshold").value);
+    const prev = parseFloat(document.getElementById("synthPrev").value);
+
+    setText("synthSepVal", sep.toFixed(1));
+    setText("synthThresholdVal", thr.toFixed(2));
+    setText("synthPrevVal", (prev * 100).toFixed(0) + "%");
+
+    const sepNorm = (sep - 0.1) / (4.0 - 0.1);
+    const delta = 0.02 + 0.48 * sepNorm;
+    const meanNeg = clamp(0.5 - delta / 2, 0.05, 0.95);
+    const meanPos = clamp(0.5 + delta / 2, 0.05, 0.95);
+    const concentration = 18;
+
+    const alphaNeg = meanNeg * concentration;
+    const betaNeg = (1 - meanNeg) * concentration;
+    const alphaPos = meanPos * concentration;
+    const betaPos = (1 - meanPos) * concentration;
+
+    const negPdf = [];
+    const posPdf = [];
+
+    for (let i = 0; i < synthGrid.length; i++){
+      const x = synthGrid[i];
+      negPdf.push(betaPdf(x, alphaNeg, betaNeg));
+      posPdf.push(betaPdf(x, alphaPos, betaPos));
+    }
+
+    let negMass = 0;
+    let posMass = 0;
+    for (let i = 0; i < synthGrid.length; i++){
+      negMass += negPdf[i] * synthDX;
+      posMass += posPdf[i] * synthDX;
+    }
+
+    for (let i = 0; i < synthGrid.length; i++){
+      negPdf[i] /= negMass;
+      posPdf[i] /= posMass;
+    }
+
+    const negCdf = [];
+    const posCdf = [];
+    let negRun = 0;
+    let posRun = 0;
+
+    for (let i = 0; i < synthGrid.length; i++){
+      negRun += negPdf[i] * synthDX;
+      posRun += posPdf[i] * synthDX;
+      negCdf.push(Math.min(1, negRun));
+      posCdf.push(Math.min(1, posRun));
+    }
+
+    function interpCdf(cdfArr, x){
+      const xc = clamp(x, 0, 1);
+      const idxFloat = xc / synthDX;
+      const i0 = Math.floor(idxFloat);
+      const i1 = Math.min(cdfArr.length - 1, i0 + 1);
+      const frac = idxFloat - i0;
+      if (i0 >= cdfArr.length - 1) return cdfArr[cdfArr.length - 1];
+      return cdfArr[i0] * (1 - frac) + cdfArr[i1] * frac;
+    }
+
+    const sens = 1 - interpCdf(posCdf, thr);
+    const spec = interpCdf(negCdf, thr);
+    const fpr = 1 - spec;
+    const fnr = 1 - sens;
+
+    const ppv = safeDiv(prev * sens, (prev * sens) + ((1 - prev) * fpr));
+    const npv = safeDiv((1 - prev) * spec, ((1 - prev) * spec) + (prev * fnr));
+    const reviewRate = (prev * sens) + ((1 - prev) * fpr);
+    const nns = ppv > 0 ? 1 / ppv : Infinity;
+
+    const roc = [];
+    const pr = [];
+
+    for (let i = synthGrid.length - 1; i >= 0; i--){
+      const t = synthGrid[i];
+      const tprVal = 1 - clamp(interpCdf(posCdf, t), 0, 1);
+      const fprVal = 1 - clamp(interpCdf(negCdf, t), 0, 1);
+      const precisionVal = safeDiv(prev * tprVal, (prev * tprVal) + ((1 - prev) * fprVal));
+
+      roc.push({ x: fprVal, y: tprVal });
+      pr.push({ x: tprVal, y: isNaN(precisionVal) ? 1 : precisionVal });
+    }
+
+    roc.sort((a, b) => a.x - b.x);
+    pr.sort((a, b) => a.x - b.x);
+
+    const auc = trapezoidAUC(roc);
+
+    setText("synthAuc", fmt2(auc));
+    setText("synthSens", fmt2(sens));
+    setText("synthSpec", fmt2(spec));
+    setText("synthFpr", fmt2(fpr));
+    setText("synthFnr", fmt2(fnr));
+    setText("synthPpv", fmt2(ppv));
+    setText("synthNpv", fmt2(npv));
+    setText("synthNns", fmtNNS(nns));
+    setText("synthReviewRate", fmtPct(reviewRate));
+
+    const N = 1000;
+    const tp = Math.round(N * prev * sens);
+    const fn = Math.round(N * prev * fnr);
+    const tn = Math.round(N * (1 - prev) * spec);
+    const fp = Math.round(N * (1 - prev) * fpr);
+
+    const synthTp = document.getElementById("synthTp");
+    const synthFp = document.getElementById("synthFp");
+    const synthFn = document.getElementById("synthFn");
+    const synthTn = document.getElementById("synthTn");
+
+    synthTp.innerText = "TP\n" + tp;
+    synthFp.innerText = "FP\n" + fp;
+    synthFn.innerText = "FN\n" + fn;
+    synthTn.innerText = "TN\n" + tn;
+
+    pulseCell(synthTp);
+    pulseCell(synthFp);
+    pulseCell(synthFn);
+    pulseCell(synthTn);
+
+    const synthDisplay = buildThresholdShading(synthGrid, negPdf, posPdf, thr);
+
+    synthDistChart.data.datasets = [
+      {
+        data: synthDisplay.tnShade,
+        borderWidth: 0,
+        pointRadius: 0,
+        fill: "origin",
+        backgroundColor: getComputedStyle(document.documentElement).getPropertyValue("--shade-tn").trim()
+      },
+      {
+        data: synthDisplay.fpShade,
+        borderWidth: 0,
+        pointRadius: 0,
+        fill: "origin",
+        backgroundColor: getComputedStyle(document.documentElement).getPropertyValue("--shade-fp").trim()
+      },
+      {
+        data: synthDisplay.fnShade,
+        borderWidth: 0,
+        pointRadius: 0,
+        fill: "origin",
+        backgroundColor: getComputedStyle(document.documentElement).getPropertyValue("--shade-fn").trim()
+      },
+      {
+        data: synthDisplay.tpShade,
+        borderWidth: 0,
+        pointRadius: 0,
+        fill: "origin",
+        backgroundColor: getComputedStyle(document.documentElement).getPropertyValue("--shade-tp").trim()
+      },
+      {
+        data: synthDisplay.negLine,
+        borderColor: getComputedStyle(document.documentElement).getPropertyValue("--neg-line").trim(),
+        borderWidth: 2,
+        fill: false,
+        pointRadius: 0
+      },
+      {
+        data: synthDisplay.posLine,
+        borderColor: getComputedStyle(document.documentElement).getPropertyValue("--pos-line").trim(),
+        borderWidth: 2,
+        fill: false,
+        pointRadius: 0
+      },
+      {
+        data: synthDisplay.thrLine,
+        borderColor: getComputedStyle(document.documentElement).getPropertyValue("--threshold").trim(),
+        borderWidth: 2,
+        fill: false,
+        pointRadius: 0
+      }
+    ];
+    synthDistChart.options.scales.y.suggestedMax = synthDisplay.yMax * 1.2;
+    synthDistChart.update();
+
+    synthRocChart.data.datasets = [
+      {
+        data: roc,
+        showLine: true,
+        borderColor: getComputedStyle(document.documentElement).getPropertyValue("--roc").trim(),
+        borderWidth: 2,
+        pointRadius: 0
+      },
+      {
+        data: [{ x: fpr, y: sens }],
+        showLine: false,
+        pointRadius: 6,
+        pointBackgroundColor: "#000",
+        pointBorderColor: "#000"
+      },
+      {
+        data: [{ x: 0, y: 0 }, { x: 1, y: 1 }],
+        showLine: true,
+        borderColor: "rgba(0,0,0,0.25)",
+        borderWidth: 1,
+        borderDash: [6, 6],
+        pointRadius: 0
+      }
+    ];
+    synthRocChart.update();
+
+    synthPrChart.data.datasets = [
+      {
+        data: pr,
+        showLine: true,
+        borderColor: getComputedStyle(document.documentElement).getPropertyValue("--pr").trim(),
+        borderWidth: 2,
+        pointRadius: 0
+      },
+      {
+        data: [{ x: sens, y: isNaN(ppv) ? 1 : ppv }],
+        showLine: false,
+        pointRadius: 6,
+        pointBackgroundColor: "#000",
+        pointBorderColor: "#000"
+      },
+      {
+        data: [{ x: 0, y: prev }, { x: 1, y: prev }],
+        showLine: true,
+        borderColor: "rgba(0,0,0,0.25)",
+        borderWidth: 1,
+        borderDash: [6, 6],
+        pointRadius: 0
+      }
+    ];
+    synthPrChart.update();
+  }
+
+  document.getElementById("synthSep").addEventListener("input", updateSynthetic);
+  document.getElementById("synthThreshold").addEventListener("input", updateSynthetic);
+  document.getElementById("synthPrev").addEventListener("input", updateSynthetic);
+
+  updateSynthetic();
+</script>
+
+</body>
+</html>
